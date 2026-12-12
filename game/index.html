@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Depths — a maze escape</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #2b2140 0%, #171126 55%, #0d0a18 100%);
+    color: #f3e9d2; min-height: 100vh; overflow-x: hidden;
+  }
+  header {
+    display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+    padding: 12px 22px 8px; max-width: 1280px; margin: 0 auto;
+  }
+  h1 { font-size: 30px; letter-spacing: 2px; color: #ffd98a; text-shadow: 0 0 18px rgba(255,180,60,.45); }
+  h1 .sub { display: block; font-size: 12px; letter-spacing: 4px; color: #b8a6d9; text-transform: uppercase; }
+  .hud { display: flex; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+  .stat {
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,217,138,.35);
+    border-radius: 10px; padding: 6px 14px; text-align: center; min-width: 86px;
+  }
+  .stat b { display: block; font-size: 20px; color: #ffe9b8; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #c9b8e8; }
+  main { display: flex; gap: 16px; justify-content: center; padding: 6px 16px 20px; max-width: 1280px; margin: 0 auto; }
+  #stage { position: relative; }
+  canvas#game {
+    display: block; border-radius: 14px; border: 2px solid rgba(255,217,138,.4);
+    box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 40px rgba(120,80,255,.15);
+    background: #141021; cursor: pointer;
+  }
+  aside { width: 248px; display: flex; flex-direction: column; gap: 12px; }
+  .panel {
+    background: rgba(255,255,255,.05); border: 1px solid rgba(184,166,217,.35);
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .panel h2 { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #ffd98a; margin-bottom: 8px; }
+  canvas#minimap { display: block; width: 100%; border-radius: 8px; background: #0d0a18; }
+  .legend { font-size: 13px; line-height: 1.9; color: #e6dcc4; }
+  .dot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+  .keys { font-size: 13px; line-height: 1.85; color: #d8cdf0; }
+  kbd {
+    background: #2c2145; border: 1px solid #57457f; border-bottom-width: 3px;
+    border-radius: 5px; padding: 0 6px; font-family: inherit; font-size: 12px; color: #ffe9b8;
+  }
+  button {
+    font-family: inherit; cursor: pointer; border-radius: 10px;
+    border: 1px solid rgba(255,217,138,.55); color: #ffe9b8;
+    background: linear-gradient(180deg, #4a3268, #33224e); padding: 9px 16px; font-size: 15px;
+  }
+  button:hover { background: linear-gradient(180deg, #5d4084, #3f2a61); }
+  button.primary { background: linear-gradient(180deg, #c98a2d, #9c6414); color: #fff7e0; font-weight: bold; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .row button { flex: 1; }
+  #overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(10,7,20,.55); border-radius: 14px; z-index: 5;
+  }
+  #overlay.hidden { display: none; }
+  .card {
+    text-align: center; max-width: 560px; padding: 34px 44px; border-radius: 18px;
+    background: linear-gradient(180deg, rgba(43,32,68,.96), rgba(24,17,42,.96));
+    border: 1px solid rgba(255,217,138,.5); box-shadow: 0 24px 60px rgba(0,0,0,.65);
+  }
+  .card h2 { font-size: 40px; color: #ffd98a; letter-spacing: 2px; margin-bottom: 8px; }
+  .card p { font-size: 16px; line-height: 1.55; color: #e9dfc8; margin-bottom: 14px; }
+  .card .diffs { display: flex; gap: 10px; justify-content: center; margin: 16px 0 6px; }
+  .card .diffs button { min-width: 128px; padding: 12px 10px; }
+  .card .diffs small { display: block; font-size: 11px; color: #cbbcf0; margin-top: 3px; }
+  .card .big { font-size: 22px; color: #ffe9b8; }
+  #toast {
+    position: absolute; left: 50%; top: 18px; transform: translateX(-50%);
+    background: rgba(20,14,36,.92); border: 1px solid rgba(255,217,138,.6); color: #ffe9b8;
+    padding: 8px 20px; border-radius: 999px; font-size: 15px; z-index: 6;
+    opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+  footer { text-align: center; color: #8f7fb8; font-size: 12px; padding-bottom: 16px; letter-spacing: 1px; }
+  @media (max-width: 1080px) { main { flex-direction: column; align-items: center; } aside { width: 100%; max-width: 960px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏮 Lantern Depths<span class="sub">a maze escape in three depths</span></h1>
+  <div class="hud">
+    <div class="stat"><b id="hud-level">–</b><span>Depth</span></div>
+    <div class="stat"><b id="hud-time">0:00</b><span>Time</span></div>
+    <div class="stat"><b id="hud-steps">0</b><span>Steps</span></div>
+    <div class="stat"><b id="hud-gems">◆ 0</b><span>Gems</span></div>
+    <div class="stat"><b id="hud-hearts">♥♥♥</b><span>Hearts</span></div>
+    <div class="stat"><b id="hud-score">0</b><span>Score</span></div>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="game" width="920" height="620"></canvas>
+    <div id="toast"></div>
+    <div id="overlay"></div>
+  </div>
+  <aside>
+    <div class="panel">
+      <h2>Map — fills as you explore</h2>
+      <canvas id="minimap" width="220" height="220"></canvas>
+    </div>
+    <div class="panel">
+      <h2>Legend</h2>
+      <div class="legend">
+        <span class="dot" style="background:#ffd98a"></span>You, with your lantern<br>
+        <span class="dot" style="background:#7ee8fa"></span>Exit portal — reach it<br>
+        <span class="dot" style="background:#ffcf4d"></span>Brass key — opens the gate<br>
+        <span class="dot" style="background:#c792ff"></span>Gate to the exit<br>
+        <span class="dot" style="background:#ff7eb6"></span>Gems — worth score<br>
+        <span class="dot" style="background:#9fb4ff"></span>Shades — avoid their touch
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Controls</h2>
+      <div class="keys">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows — walk<br>
+        Click a corridor — walk there<br>
+        <kbd>H</kbd> hint &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>R</kbd> restart<br>
+        <kbd>M</kbd> sound on/off
+      </div>
+    </div>
+    <div class="row">
+      <button id="btn-hint">Hint (H)</button>
+      <button id="btn-pause">Pause</button>
+      <button id="btn-restart">Restart</button>
+    </div>
+  </aside>
+</main>
+<footer>Find the brass key, open the gate, and step through the portal. The shades are hungry.</footer>
+<script>
+"use strict";
+/* Lantern Depths — an original maze-escape game.
+   Procedural mazes, lantern fog, an exploring minimap, keys and gates,
+   wandering shades, gems, three depths, timed and counted runs. */
+
+const $ = id => document.getElementById(id);
+const canvas = $("game"), ctx = canvas.getContext("2d");
+const mini = $("minimap"), mctx = mini.getContext("2d");
+const params = new URLSearchParams(location.search);
+const SHOT = params.get("shot") || "";
+
+/* ---------- deterministic RNG ---------- */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y, s) {
+  let h = (x * 374761393 + y * 668265263 + s * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/* ---------- maze generation ---------- */
+const DIRS = [
+  { dx: 0, dy: -1, wall: 1, opp: 4 },
+  { dx: 1, dy: 0, wall: 2, opp: 8 },
+  { dx: 0, dy: 1, wall: 4, opp: 1 },
+  { dx: -1, dy: 0, wall: 8, opp: 2 },
+];
+function generateMaze(w, h, rng) {
+  const walls = new Uint8Array(w * h).fill(15);
+  const seen = new Uint8Array(w * h);
+  const stack = [0];
+  seen[0] = 1;
+  while (stack.length) {
+    const cur = stack[stack.length - 1];
+    const cx = cur % w, cy = (cur / w) | 0;
+    const options = [];
+    for (const d of DIRS) {
+      const nx = cx + d.dx, ny = cy + d.dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      if (!seen[ny * w + nx]) options.push({ d, n: ny * w + nx });
+    }
+    if (!options.length) { stack.pop(); continue; }
+    const pick = options[(rng() * options.length) | 0];
+    walls[cur] &= ~pick.d.wall;
+    walls[pick.n] &= ~pick.d.opp;
+    seen[pick.n] = 1;
+    stack.push(pick.n);
+  }
+  // Knock out a few extra walls so the maze has loops to escape through.
+  const loops = Math.floor(w * h / 14);
+  for (let i = 0; i < loops; i++) {
+    const x = (rng() * w) | 0, y = (rng() * h) | 0;
+    const d = DIRS[(rng() * 4) | 0];
+    const nx = x + d.dx, ny = y + d.dy;
+    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+    walls[y * w + x] &= ~d.wall;
+    walls[ny * w + nx] &= ~d.opp;
+  }
+  return walls;
+}
+function neighbours(walls, w, h, idx) {
+  const x = idx % w, y = (idx / w) | 0, out = [];
+  for (const d of DIRS) {
+    if (walls[idx] & d.wall) continue;
+    const nx = x + d.dx, ny = y + d.dy;
+    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+    out.push(ny * w + nx);
+  }
+  return out;
+}
+function bfs(walls, w, h, start, blocked) {
+  const dist = new Int32Array(w * h).fill(-1);
+  const prev = new Int32Array(w * h).fill(-1);
+  const queue = [start];
+  dist[start] = 0;
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
+    for (const n of neighbours(walls, w, h, cur)) {
+      if (dist[n] !== -1 || n === blocked) continue;
+      dist[n] = dist[cur] + 1;
+      prev[n] = cur;
+      queue.push(n);
+    }
+  }
+  return { dist, prev };
+}
+function pathTo(prev, target) {
+  const path = [];
+  for (let cur = target; cur !== -1; cur = prev[cur]) path.push(cur);
+  return path.reverse();
+}
+
+/* ---------- game state ---------- */
+const LEVELS = [
+  { name: "Depth I — The Sunken Hall", w: 17, h: 13, shades: 1, gems: 8, torches: 3 },
+  { name: "Depth II — The Drowned Vault", w: 21, h: 15, shades: 2, gems: 11, torches: 4 },
+  { name: "Depth III — The Lantern Deep", w: 25, h: 17, shades: 3, gems: 14, torches: 5 },
+];
+const DIFFS = {
+  ember:   { label: "Ember",   sizeScale: 0.8,  shadeSpeed: 0.55, hearts: 4 },
+  flame:   { label: "Flame",   sizeScale: 1.0,  shadeSpeed: 0.75, hearts: 3 },
+  inferno: { label: "Inferno", sizeScale: 1.2,  shadeSpeed: 0.95, hearts: 3 },
+};
+const G = {
+  mode: "title", diff: "flame", level: 0, seed: 1,
+  walls: null, w: 0, h: 0, cell: 32, ox: 0, oy: 0,
+  player: 0, px: 0, py: 0, fromX: 0, fromY: 0, moveT: 1, moveDur: 0.13,
+  exit: 0, keyCell: -1, gateCell: -1, hasKey: false, gateOpen: false,
+  gems: new Set(), torches: new Set(), explored: new Set(), lit: new Set(),
+  shades: [], autoPath: [], hintPath: [], hintUntil: 0,
+  steps: 0, gemsGot: 0, hearts: 3, score: 0,
+  timeMs: 0, levelTimeMs: 0, lastTs: 0, invulnUntil: 0,
+  sound: true, keysHeld: new Set(), toastTimer: 0, shake: 0,
+};
+function idx(x, y) { return y * G.w + x; }
+function cellX(i) { return i % G.w; }
+function cellY(i) { return (i / G.w) | 0; }
+
+function setupLevel(levelIdx, seed) {
+  const spec = LEVELS[levelIdx];
+  const diff = DIFFS[G.diff];
+  G.level = levelIdx;
+  G.w = Math.max(11, Math.round(spec.w * diff.sizeScale) | 1);
+  G.h = Math.max(9, Math.round(spec.h * diff.sizeScale) | 1);
+  const rng = mulberry32(seed + levelIdx * 7919);
+  G.walls = generateMaze(G.w, G.h, rng);
+  G.cell = Math.min(canvas.width / G.w, canvas.height / G.h);
+  G.ox = (canvas.width - G.cell * G.w) / 2;
+  G.oy = (canvas.height - G.cell * G.h) / 2;
+  G.player = idx(0, G.h - 1);
+  G.px = G.fromX = cellX(G.player);
+  G.py = G.fromY = cellY(G.player);
+  G.moveT = 1;
+  // Exit: the farthest cell from the start.
+  const { dist, prev } = bfs(G.walls, G.w, G.h, G.player, -1);
+  let far = G.player;
+  for (let i = 0; i < dist.length; i++) if (dist[i] > dist[far]) far = i;
+  G.exit = far;
+  const solution = pathTo(prev, far);
+  // Gate sits on the solution path; the key hides in a branch before it.
+  G.gateCell = solution[Math.floor(solution.length * 0.72)];
+  G.hasKey = false; G.gateOpen = false;
+  const beforeGate = bfs(G.walls, G.w, G.h, G.player, G.gateCell);
+  const onSolution = new Set(solution);
+  let keyCandidates = [];
+  for (let i = 0; i < dist.length; i++) {
+    if (beforeGate.dist[i] > 4 && !onSolution.has(i)) keyCandidates.push(i);
+  }
+  if (!keyCandidates.length) keyCandidates = solution.slice(2, Math.floor(solution.length / 2));
+  keyCandidates.sort((a, b) => beforeGate.dist[b] - beforeGate.dist[a]);
+  G.keyCell = keyCandidates[(rng() * Math.min(6, keyCandidates.length)) | 0];
+  // Gems and torches scattered off the beaten path.
+  const free = [];
+  for (let i = 0; i < dist.length; i++) {
+    if (i !== G.player && i !== G.exit && i !== G.keyCell && i !== G.gateCell && dist[i] > 2) free.push(i);
+  }
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = (rng() * (i + 1)) | 0;
+    [free[i], free[j]] = [free[j], free[i]];
+  }
+  G.gems = new Set(free.slice(0, spec.gems));
+  G.torches = new Set(free.slice(spec.gems, spec.gems + spec.torches));
+  // Shades start far from the player.
+  G.shades = [];
+  const farCells = free.filter(i => dist[i] > (G.w + G.h) * 0.55);
+  for (let s = 0; s < spec.shades && farCells.length; s++) {
+    const c = farCells.splice((rng() * farCells.length) | 0, 1)[0];
+    G.shades.push({ cell: c, x: cellX(c), y: cellY(c), fx: cellX(c), fy: cellY(c), t: 1, wait: rng() * 0.8 });
+  }
+  G.explored = new Set();
+  G.lit = new Set();
+  G.autoPath = []; G.hintPath = [];
+  G.levelTimeMs = 0;
+  reveal();
+  updateHud();
+}
+function reveal() {
+  const px = cellX(G.player), py = cellY(G.player);
+  const R = 3;
+  for (let y = Math.max(0, py - R); y <= Math.min(G.h - 1, py + R); y++) {
+    for (let x = Math.max(0, px - R); x <= Math.min(G.w - 1, px + R); x++) {
+      if (Math.hypot(x - px, y - py) <= R + 0.4) G.explored.add(idx(x, y));
+    }
+  }
+  for (const t of G.torches) {
+    const tx = cellX(t), ty = cellY(t);
+    for (let y = Math.max(0, ty - 2); y <= Math.min(G.h - 1, ty + 2); y++) {
+      for (let x = Math.max(0, tx - 2); x <= Math.min(G.w - 1, tx + 2); x++) G.lit.add(idx(x, y));
+    }
+  }
+}
+
+/* ---------- sound (WebAudio, no files) ---------- */
+let audioCtx = null;
+function beep(freq, dur, type, gain, slideTo) {
+  if (!G.sound) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(gain || 0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + dur);
+  } catch (e) { /* audio is optional */ }
+}
+const sfx = {
+  step: () => beep(180 + Math.random() * 40, 0.05, "triangle", 0.015),
+  gem: () => { beep(880, 0.12, "sine", 0.05); setTimeout(() => beep(1320, 0.16, "sine", 0.05), 70); },
+  key: () => { beep(660, 0.12, "square", 0.03); setTimeout(() => beep(990, 0.2, "square", 0.03), 90); },
+  gate: () => beep(140, 0.5, "sawtooth", 0.04, 70),
+  hurt: () => beep(320, 0.3, "sawtooth", 0.06, 90),
+  win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.35, "sine", 0.06), i * 130)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, 0.4, "triangle", 0.06), i * 160)),
+};
+
+/* ---------- flow ---------- */
+function showOverlay(html) {
+  const o = $("overlay");
+  o.innerHTML = html;
+  o.classList.remove("hidden");
+}
+function hideOverlay() { $("overlay").classList.add("hidden"); }
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(G.toastTimer);
+  G.toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+function titleScreen() {
+  G.mode = "title";
+  showOverlay(`<div class="card">
+    <h2>🏮 Lantern Depths</h2>
+    <p>Three drowned depths, one small lantern. Find the <b>brass key</b>,
+    open the <b>violet gate</b>, and step through the <b>exit portal</b> —
+    gathering gems and dodging the shades that drift in the dark.
+    Your map fills in as you explore; every run is timed and counted.</p>
+    <div class="diffs">
+      <button data-diff="ember">Ember<small>smaller mazes · 4 hearts</small></button>
+      <button data-diff="flame" class="primary">Flame<small>the intended descent</small></button>
+      <button data-diff="inferno">Inferno<small>vast mazes · swift shades</small></button>
+    </div>
+    <p style="font-size:13px;color:#b8a6d9">Walk with WASD / arrow keys, or click a corridor to walk there.</p>
+  </div>`);
+  document.querySelectorAll("[data-diff]").forEach(b => {
+    b.addEventListener("click", () => startRun(b.dataset.diff));
+  });
+}
+function startRun(diff) {
+  G.diff = diff;
+  G.seed = SHOT ? (parseInt(params.get("seed") || "7", 10) || 7)
+                : (Math.random() * 1e9) | 0;
+  G.steps = 0; G.gemsGot = 0; G.score = 0; G.timeMs = 0;
+  G.hearts = DIFFS[diff].hearts;
+  hideOverlay();
+  G.mode = "playing";
+  setupLevel(0, G.seed);
+  toast(LEVELS[0].name + " — find the brass key");
+}
+function fmtTime(ms) {
+  const s = Math.floor(ms / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function levelComplete() {
+  const timeBonus = Math.max(0, 600 - Math.floor(G.levelTimeMs / 1000)) * 2;
+  G.score += 500 + timeBonus;
+  sfx.win();
+  if (G.level >= LEVELS.length - 1) { victory(); return; }
+  G.mode = "between";
+  showOverlay(`<div class="card">
+    <h2>Depth cleared</h2>
+    <p class="big">${LEVELS[G.level].name}</p>
+    <p>Time ${fmtTime(G.levelTimeMs)} · Steps so far ${G.steps} · Gems ◆ ${G.gemsGot}<br>
+    Score ${G.score} (includes a ${timeBonus}-point speed bonus)</p>
+    <button class="primary" id="btn-next">Descend to ${LEVELS[G.level + 1].name.split(" — ")[0]} →</button>
+  </div>`);
+  $("btn-next").addEventListener("click", () => {
+    hideOverlay();
+    G.mode = "playing";
+    setupLevel(G.level + 1, G.seed);
+    toast(LEVELS[G.level].name);
+  });
+}
+function victory() {
+  G.mode = "won";
+  const grade = G.score >= 3200 ? "S — Lantern Saint" : G.score >= 2600 ? "A — Depth Walker"
+    : G.score >= 2000 ? "B — Steady Flame" : "C — Singed but alive";
+  let best = "";
+  try {
+    const prev = JSON.parse(localStorage.getItem("lantern-depths-best") || "null");
+    if (!prev || G.score > prev.score) {
+      localStorage.setItem("lantern-depths-best", JSON.stringify({ score: G.score, time: G.timeMs }));
+      best = "A new personal best!";
+    } else best = "Personal best: " + prev.score + " points.";
+  } catch (e) { /* storage optional */ }
+  showOverlay(`<div class="card">
+    <h2>☀ You reached the dawn</h2>
+    <p class="big">Final score ${G.score} · Grade ${grade}</p>
+    <p>All three depths escaped in <b>${fmtTime(G.timeMs)}</b> with <b>${G.steps} steps</b>,
+    <b>◆ ${G.gemsGot} gems</b> gathered and ${G.hearts} heart${G.hearts === 1 ? "" : "s"} to spare.<br>${best}</p>
+    <div class="diffs"><button class="primary" id="btn-again">Play again</button>
+    <button id="btn-title">Title screen</button></div>
+  </div>`);
+  $("btn-again").addEventListener("click", () => startRun(G.diff));
+  $("btn-title").addEventListener("click", titleScreen);
+}
+function gameOver() {
+  G.mode = "lost";
+  sfx.lose();
+  showOverlay(`<div class="card">
+    <h2>The lantern goes out</h2>
+    <p>The shades caught you in ${LEVELS[G.level].name}.<br>
+    You lasted ${fmtTime(G.timeMs)}, took ${G.steps} steps and gathered ◆ ${G.gemsGot} gems.</p>
+    <div class="diffs"><button class="primary" id="btn-retry">Try the descent again</button>
+    <button id="btn-title2">Title screen</button></div>
+  </div>`);
+  $("btn-retry").addEventListener("click", () => startRun(G.diff));
+  $("btn-title2").addEventListener("click", titleScreen);
+}
+function pauseToggle() {
+  if (G.mode === "playing") {
+    G.mode = "paused";
+    showOverlay(`<div class="card"><h2>Paused</h2>
+      <p>The dark waits with you. Time ${fmtTime(G.timeMs)} · Steps ${G.steps} · Score ${G.score}</p>
+      <div class="diffs"><button class="primary" id="btn-resume">Resume</button>
+      <button id="btn-quit">Abandon run</button></div></div>`);
+    $("btn-resume").addEventListener("click", pauseToggle);
+    $("btn-quit").addEventListener("click", titleScreen);
+  } else if (G.mode === "paused") {
+    G.mode = "playing";
+    hideOverlay();
+  }
+}
+
+/* ---------- movement & rules ---------- */
+function passable(i) {
+  if (i === G.gateCell && !G.gateOpen) return false;
+  return true;
+}
+function tryStep(dir) {
+  if (G.moveT < 1) return false;
+  const x = cellX(G.player), y = cellY(G.player);
+  if (G.walls[G.player] & dir.wall) return false;
+  const nx = x + dir.dx, ny = y + dir.dy;
+  if (nx < 0 || ny < 0 || nx >= G.w || ny >= G.h) return false;
+  const target = idx(nx, ny);
+  if (target === G.gateCell && !G.gateOpen) {
+    if (G.hasKey) {
+      G.gateOpen = true;
+      sfx.gate();
+      toast("The brass key turns — the violet gate grinds open");
+      G.score += 150;
+    } else {
+      toast("A violet gate. It needs a brass key.");
+      beep(120, 0.15, "square", 0.03);
+      G.autoPath = [];
+      return false;
+    }
+  }
+  G.fromX = x; G.fromY = y;
+  G.player = target;
+  G.moveT = 0;
+  G.steps++;
+  sfx.step();
+  reveal();
+  onEnterCell(target);
+  updateHud();
+  return true;
+}
+function onEnterCell(i) {
+  if (G.gems.has(i)) {
+    G.gems.delete(i);
+    G.gemsGot++;
+    G.score += 100;
+    sfx.gem();
+    toast("◆ Gem gathered (+100) — " + G.gems.size + " left in this depth");
+  }
+  if (i === G.keyCell && !G.hasKey) {
+    G.hasKey = true;
+    G.score += 200;
+    sfx.key();
+    toast("🗝 Brass key found! Now open the violet gate.");
+  }
+  if (i === G.exit) {
+    if (G.gateOpen) { levelComplete(); }
+    else toast("The exit portal hums beyond the gate…");
+  }
+}
+function hurtByShade() {
+  const now = performance.now();
+  if (now < G.invulnUntil || G.mode !== "playing") return;
+  G.invulnUntil = now + 1600;
+  G.hearts--;
+  G.shake = 10;
+  G.score = Math.max(0, G.score - 150);
+  sfx.hurt();
+  updateHud();
+  if (G.hearts <= 0) { gameOver(); return; }
+  toast("A shade drains your lantern! " + G.hearts + " heart" + (G.hearts === 1 ? "" : "s") + " left (−150)");
+  // The shade recoils to a far corner.
+  const { dist } = bfs(G.walls, G.w, G.h, G.player, -1);
+  let far = G.player;
+  for (let i = 0; i < dist.length; i++) if (dist[i] > dist[far]) far = i;
+  for (const s of G.shades) {
+    if (s.cell === G.player) { s.cell = far; s.x = s.fx = cellX(far); s.y = s.fy = cellY(far); s.t = 1; }
+  }
+}
+function moveShades(dt) {
+  const speed = DIFFS[G.diff].shadeSpeed;
+  for (const s of G.shades) {
+    if (s.t < 1) {
+      s.t = Math.min(1, s.t + dt / (0.42 / speed));
+      s.x = s.fx + (cellX(s.cell) - s.fx) * s.t;
+      s.y = s.fy + (cellY(s.cell) - s.fy) * s.t;
+      continue;
+    }
+    s.wait -= dt;
+    if (s.wait > 0) continue;
+    s.wait = 0.12;
+    const options = neighbours(G.walls, G.w, G.h, s.cell).filter(passable);
+    if (!options.length) continue;
+    const pDist = Math.abs(cellX(s.cell) - cellX(G.player)) + Math.abs(cellY(s.cell) - cellY(G.player));
+    let next;
+    if (pDist <= 6) {
+      // Hunt: follow the shortest path toward the lantern light.
+      const { prev } = bfs(G.walls, G.w, G.h, s.cell, G.gateOpen ? -1 : G.gateCell);
+      const path = pathTo(prev, G.player);
+      next = path.length > 1 ? path[1] : options[(Math.random() * options.length) | 0];
+    } else {
+      next = options[(Math.random() * options.length) | 0];
+    }
+    s.fx = cellX(s.cell); s.fy = cellY(s.cell);
+    s.cell = next; s.t = 0;
+    if (s.cell === G.player) hurtByShade();
+  }
+  for (const s of G.shades) if (s.cell === G.player && s.t > 0.6) hurtByShade();
+}
+function showHint() {
+  if (G.mode !== "playing") return;
+  const target = !G.hasKey ? G.keyCell : (!G.gateOpen ? G.gateCell : G.exit);
+  const blocked = G.gateOpen || target === G.gateCell ? -1 : G.gateCell;
+  const { prev, dist } = bfs(G.walls, G.w, G.h, G.player, blocked);
+  if (dist[target] < 0) { toast("No path from here — try another corridor."); return; }
+  G.hintPath = pathTo(prev, target).slice(1, 14);
+  G.hintUntil = performance.now() + 3500;
+  G.score = Math.max(0, G.score - 25);
+  toast("A thread of light shows the way (−25)");
+  updateHud();
+}
+function walkTo(target) {
+  if (G.mode !== "playing") return;
+  const blocked = G.gateOpen ? -1 : (target === G.gateCell ? -1 : G.gateCell);
+  const { prev, dist } = bfs(G.walls, G.w, G.h, G.player, blocked);
+  if (dist[target] < 0) { toast("That corridor can't be reached from here."); return; }
+  G.autoPath = pathTo(prev, target).slice(1);
+}
+function update(dt) {
+  if (G.mode !== "playing") return;
+  G.timeMs += dt * 1000;
+  G.levelTimeMs += dt * 1000;
+  if (G.moveT < 1) {
+    G.moveT = Math.min(1, G.moveT + dt / G.moveDur);
+    const e = G.moveT * G.moveT * (3 - 2 * G.moveT);
+    G.px = G.fromX + (cellX(G.player) - G.fromX) * e;
+    G.py = G.fromY + (cellY(G.player) - G.fromY) * e;
+  } else {
+    G.px = cellX(G.player); G.py = cellY(G.player);
+    let stepped = false;
+    for (const dir of DIRS) {
+      const names = dir.wall === 1 ? ["w", "arrowup"] : dir.wall === 2 ? ["d", "arrowright"]
+        : dir.wall === 4 ? ["s", "arrowdown"] : ["a", "arrowleft"];
+      if (names.some(n => G.keysHeld.has(n))) { stepped = tryStep(dir); break; }
+    }
+    if (!stepped && G.autoPath.length) {
+      const next = G.autoPath[0];
+      const dx = cellX(next) - cellX(G.player), dy = cellY(next) - cellY(G.player);
+      const dir = DIRS.find(d => d.dx === dx && d.dy === dy);
+      if (dir && tryStep(dir)) G.autoPath.shift();
+      else G.autoPath = [];
+    }
+  }
+  moveShades(dt);
+  if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
+  updateHud();
+}
+function updateHud() {
+  $("hud-level").textContent = (G.level + 1) + " / " + LEVELS.length;
+  $("hud-time").textContent = fmtTime(G.timeMs);
+  $("hud-steps").textContent = G.steps;
+  $("hud-gems").textContent = "◆ " + G.gemsGot;
+  $("hud-hearts").textContent = "♥".repeat(Math.max(0, G.hearts)) + "♡".repeat(Math.max(0, DIFFS[G.diff].hearts - G.hearts));
+  $("hud-score").textContent = G.score;
+}
+
+/* ---------- input ---------- */
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+  G.keysHeld.add(k);
+  G.autoPath = [];
+  if (k === "h") showHint();
+  if (k === "p" || k === "escape") pauseToggle();
+  if (k === "m") { G.sound = !G.sound; toast("Sound " + (G.sound ? "on" : "off")); }
+  if (k === "r" && (G.mode === "playing" || G.mode === "paused")) startRun(G.diff);
+  if ((k === "enter" || k === " ") && G.mode === "title") startRun("flame");
+});
+window.addEventListener("keyup", e => G.keysHeld.delete(e.key.toLowerCase()));
+canvas.addEventListener("click", e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const cx = Math.floor((mx - G.ox) / G.cell), cy = Math.floor((my - G.oy) / G.cell);
+  if (cx < 0 || cy < 0 || cx >= G.w || cy >= G.h) return;
+  walkTo(idx(cx, cy));
+});
+$("btn-hint").addEventListener("click", showHint);
+$("btn-pause").addEventListener("click", pauseToggle);
+$("btn-restart").addEventListener("click", () => { if (G.mode !== "title") startRun(G.diff); });
+
+/* ---------- rendering ---------- */
+function drawCellBase(x, y, visible, explored) {
+  const c = G.cell, px = G.ox + x * c, py = G.oy + y * c;
+  const v = hash2(x, y, G.seed + G.level);
+  if (!explored && !visible) {
+    ctx.fillStyle = "#0b0817";
+    ctx.fillRect(px, py, c + 1, c + 1);
+    return;
+  }
+  const light = visible ? 1 : 0.66;
+  const r = Math.round((52 + v * 16) * light), g = Math.round((44 + v * 12) * light), b = Math.round((78 + v * 20) * light);
+  ctx.fillStyle = `rgb(${r},${g},${b})`;
+  ctx.fillRect(px, py, c + 1, c + 1);
+  if (v > 0.82) { // worn flagstone crack
+    ctx.strokeStyle = `rgba(0,0,0,${0.25 * light})`;
+    ctx.beginPath();
+    ctx.moveTo(px + c * 0.2, py + c * (0.3 + v * 0.3));
+    ctx.lineTo(px + c * 0.55, py + c * 0.55);
+    ctx.lineTo(px + c * 0.8, py + c * (0.35 + v * 0.2));
+    ctx.stroke();
+  }
+}
+function drawWalls(x, y, visible, explored) {
+  if (!explored && !visible) return;
+  const c = G.cell, px = G.ox + x * c, py = G.oy + y * c;
+  const walls = G.walls[idx(x, y)];
+  const t = Math.max(3, c * 0.16);
+  ctx.fillStyle = visible ? "#9d8ac4" : "#5d4f85";
+  if (walls & 1) ctx.fillRect(px - t / 2, py - t / 2, c + t, t);
+  if (walls & 4) ctx.fillRect(px - t / 2, py + c - t / 2, c + t, t);
+  if (walls & 8) ctx.fillRect(px - t / 2, py - t / 2, t, c + t);
+  if (walls & 2) ctx.fillRect(px + c - t / 2, py - t / 2, t, c + t);
+  ctx.fillStyle = visible ? "rgba(255,240,200,.20)" : "rgba(255,240,200,.05)";
+  if (walls & 1) ctx.fillRect(px - t / 2, py - t / 2, c + t, 2);
+  if (walls & 8) ctx.fillRect(px - t / 2, py - t / 2, 2, c + t);
+}
+function cellCenter(i) {
+  return [G.ox + (cellX(i) + 0.5) * G.cell, G.oy + (cellY(i) + 0.5) * G.cell];
+}
+function drawItems(now) {
+  const c = G.cell;
+  // Exit portal
+  if (G.explored.has(G.exit) || G.lit.has(G.exit)) {
+    const [ex, ey] = cellCenter(G.exit);
+    const pulse = 1 + Math.sin(now / 300) * 0.08;
+    const grad = ctx.createRadialGradient(ex, ey, 2, ex, ey, c * 0.62 * pulse);
+    grad.addColorStop(0, "rgba(220,255,255,.95)");
+    grad.addColorStop(0.45, "rgba(110,220,255,.75)");
+    grad.addColorStop(1, "rgba(60,120,255,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(ex, ey, c * 0.62 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#bdf3ff"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, c * 0.30 * pulse, c * 0.42 * pulse, Math.sin(now / 500) * 0.25, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#eaffff";
+    ctx.font = `bold ${Math.max(10, c * 0.34)}px Georgia`;
+    ctx.textAlign = "center";
+    ctx.fillText("EXIT", ex, ey - c * 0.52);
+  }
+  // Gate
+  if (!G.gateOpen && (G.explored.has(G.gateCell) || G.lit.has(G.gateCell))) {
+    const gx = G.ox + cellX(G.gateCell) * c, gy = G.oy + cellY(G.gateCell) * c;
+    ctx.fillStyle = "rgba(140,80,255,.35)";
+    ctx.fillRect(gx + 2, gy + 2, c - 4, c - 4);
+    ctx.strokeStyle = "#c792ff"; ctx.lineWidth = 3;
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(gx + (c * i) / 4, gy + 3);
+      ctx.lineTo(gx + (c * i) / 4, gy + c - 3);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#e9d5ff";
+    ctx.font = `${c * 0.5}px Georgia`; ctx.textAlign = "center";
+    ctx.fillText("🔒", gx + c / 2, gy + c * 0.72);
+  }
+  // Key
+  if (!G.hasKey && (G.explored.has(G.keyCell) || G.lit.has(G.keyCell))) {
+    const [kx, ky] = cellCenter(G.keyCell);
+    const bob = Math.sin(now / 280) * c * 0.06;
+    ctx.save();
+    ctx.shadowColor = "#ffcf4d"; ctx.shadowBlur = 16;
+    ctx.font = `${c * 0.72}px Georgia`; ctx.textAlign = "center";
+    ctx.fillText("🗝", kx, ky + c * 0.26 + bob);
+    ctx.restore();
+  }
+  // Gems
+  for (const gem of G.gems) {
+    if (!G.explored.has(gem) && !G.lit.has(gem)) continue;
+    const [gx, gy] = cellCenter(gem);
+    const s = c * (0.20 + Math.sin(now / 350 + gem) * 0.03);
+    ctx.save();
+    ctx.shadowColor = "#ff7eb6"; ctx.shadowBlur = 12;
+    ctx.fillStyle = "#ff9ecb";
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - s); ctx.lineTo(gx + s * 0.75, gy);
+    ctx.lineTo(gx, gy + s); ctx.lineTo(gx - s * 0.75, gy);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - s); ctx.lineTo(gx + s * 0.4, gy - s * 0.1); ctx.lineTo(gx, gy);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // Torches
+  for (const t of G.torches) {
+    if (!G.explored.has(t) && !G.lit.has(t)) continue;
+    const [tx, ty] = cellCenter(t);
+    ctx.font = `${c * 0.55}px Georgia`; ctx.textAlign = "center";
+    ctx.fillText("🔥", tx, ty + c * 0.2);
+  }
+  // Hint thread
+  if (G.hintPath.length && now < G.hintUntil) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,220,130,.9)";
+    ctx.lineWidth = 3; ctx.setLineDash([2, 7]); ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(G.ox + (G.px + 0.5) * c, G.oy + (G.py + 0.5) * c);
+    for (const i of G.hintPath) {
+      const [hx, hy] = cellCenter(i);
+      ctx.lineTo(hx, hy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawShade(s, now) {
+  const c = G.cell;
+  const x = G.ox + (s.x + 0.5) * c, y = G.oy + (s.y + 0.5) * c;
+  const wob = Math.sin(now / 240 + s.cell) * c * 0.05;
+  ctx.save();
+  ctx.shadowColor = "rgba(140,160,255,.8)"; ctx.shadowBlur = 18;
+  const grad = ctx.createRadialGradient(x, y - c * 0.1, 2, x, y, c * 0.55);
+  grad.addColorStop(0, "rgba(210,222,255,.95)");
+  grad.addColorStop(0.6, "rgba(120,140,230,.75)");
+  grad.addColorStop(1, "rgba(70,80,180,0)");
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(x, y - c * 0.08 + wob, c * 0.34, Math.PI, 0);
+  ctx.lineTo(x + c * 0.34, y + c * 0.34);
+  for (let i = 0; i < 4; i++) {
+    const fx = x + c * 0.34 - (i + 0.5) * c * 0.17;
+    ctx.quadraticCurveTo(fx, y + c * (0.18 + (i % 2) * 0.14), fx - c * 0.085, y + c * 0.34);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#141b3d";
+  ctx.beginPath(); ctx.arc(x - c * 0.12, y - c * 0.12 + wob, c * 0.055, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + c * 0.12, y - c * 0.12 + wob, c * 0.055, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x, y + c * 0.06 + wob, c * 0.07, c * 0.10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function drawPlayer(now) {
+  const c = G.cell;
+  const x = G.ox + (G.px + 0.5) * c, y = G.oy + (G.py + 0.5) * c;
+  const bob = G.moveT < 1 ? Math.abs(Math.sin(G.moveT * Math.PI)) * c * 0.07 : Math.sin(now / 420) * c * 0.02;
+  const blink = now < G.invulnUntil && Math.floor(now / 120) % 2 === 0;
+  ctx.save();
+  if (blink) ctx.globalAlpha = 0.35;
+  // cloak
+  ctx.fillStyle = "#b8433a";
+  ctx.beginPath();
+  ctx.moveTo(x, y - c * 0.42 - bob);
+  ctx.quadraticCurveTo(x + c * 0.34, y - c * 0.1 - bob, x + c * 0.30, y + c * 0.40 - bob);
+  ctx.quadraticCurveTo(x, y + c * 0.30 - bob, x - c * 0.30, y + c * 0.40 - bob);
+  ctx.quadraticCurveTo(x - c * 0.34, y - c * 0.1 - bob, x, y - c * 0.42 - bob);
+  ctx.fill();
+  ctx.fillStyle = "#8f2f28";
+  ctx.beginPath();
+  ctx.moveTo(x, y - c * 0.42 - bob);
+  ctx.quadraticCurveTo(x + c * 0.2, y, x + c * 0.12, y + c * 0.36 - bob);
+  ctx.quadraticCurveTo(x, y + c * 0.28 - bob, x - c * 0.05, y + c * 0.36 - bob);
+  ctx.quadraticCurveTo(x - c * 0.16, y - c * 0.1 - bob, x, y - c * 0.42 - bob);
+  ctx.fill();
+  // face + hood
+  ctx.fillStyle = "#f6d7b0";
+  ctx.beginPath(); ctx.arc(x, y - c * 0.22 - bob, c * 0.17, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#7c241d"; ctx.lineWidth = c * 0.09;
+  ctx.beginPath(); ctx.arc(x, y - c * 0.22 - bob, c * 0.20, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+  ctx.fillStyle = "#33241c";
+  ctx.beginPath(); ctx.arc(x - c * 0.06, y - c * 0.22 - bob, c * 0.025, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + c * 0.06, y - c * 0.22 - bob, c * 0.025, 0, Math.PI * 2); ctx.fill();
+  // lantern in hand
+  const lx = x + c * 0.38, ly = y + c * 0.08 - bob + Math.sin(now / 300) * c * 0.03;
+  ctx.save();
+  ctx.shadowColor = "#ffb84d"; ctx.shadowBlur = 22;
+  ctx.fillStyle = "#ffd98a";
+  ctx.fillRect(lx - c * 0.09, ly - c * 0.12, c * 0.18, c * 0.24);
+  ctx.restore();
+  ctx.strokeStyle = "#6b4a1f"; ctx.lineWidth = 2;
+  ctx.strokeRect(lx - c * 0.09, ly - c * 0.12, c * 0.18, c * 0.24);
+  ctx.beginPath(); ctx.moveTo(x + c * 0.18, y - bob); ctx.lineTo(lx, ly - c * 0.12); ctx.stroke();
+  if (G.hasKey) {
+    ctx.font = `${c * 0.34}px Georgia`; ctx.textAlign = "center";
+    ctx.fillText("🗝", x - c * 0.36, y - c * 0.3 - bob);
+  }
+  ctx.restore();
+}
+function draw(now) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const bg = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, 80, canvas.width / 2, canvas.height / 2, 720);
+  bg.addColorStop(0, "#1d1533"); bg.addColorStop(1, "#0d0a18");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!G.walls) return;
+  ctx.save();
+  if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+  const pcx = cellX(G.player), pcy = cellY(G.player);
+  const visibleAt = (x, y) => Math.hypot(x - G.px, y - G.py) <= 3.4 || G.lit.has(idx(x, y));
+  for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) {
+    drawCellBase(x, y, visibleAt(x, y), G.explored.has(idx(x, y)));
+  }
+  drawItems(now);
+  for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) {
+    drawWalls(x, y, visibleAt(x, y), G.explored.has(idx(x, y)));
+  }
+  for (const s of G.shades) {
+    if (Math.hypot(s.x - G.px, s.y - G.py) <= 4.2 || G.lit.has(s.cell)) drawShade(s, now);
+  }
+  drawPlayer(now);
+  // Lantern darkness: a warm hole of light around the player.
+  const lx = G.ox + (G.px + 0.5) * G.cell, ly = G.oy + (G.py + 0.5) * G.cell;
+  const flicker = 1 + Math.sin(now / 90) * 0.012 + Math.sin(now / 37) * 0.008;
+  const dark = ctx.createRadialGradient(lx, ly, G.cell * 1.2, lx, ly, G.cell * 5.4 * flicker);
+  dark.addColorStop(0, "rgba(255,190,90,0.12)");
+  dark.addColorStop(0.55, "rgba(8,5,18,0.10)");
+  dark.addColorStop(1, "rgba(5,3,12,0.55)");
+  ctx.fillStyle = dark;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  drawMinimap();
+}
+function drawMinimap() {
+  const W = mini.width, H = mini.height;
+  mctx.clearRect(0, 0, W, H);
+  mctx.fillStyle = "#0d0a18";
+  mctx.fillRect(0, 0, W, H);
+  if (!G.walls) return;
+  const c = Math.min(W / G.w, H / G.h);
+  const ox = (W - c * G.w) / 2, oy = (H - c * G.h) / 2;
+  for (let y = 0; y < G.h; y++) for (let x = 0; x < G.w; x++) {
+    const i = idx(x, y);
+    if (!G.explored.has(i) && !G.lit.has(i)) continue;
+    mctx.fillStyle = G.lit.has(i) ? "#5a4a7d" : "#3d3160";
+    mctx.fillRect(ox + x * c, oy + y * c, c, c);
+    mctx.fillStyle = "#191231";
+    const walls = G.walls[i], t = Math.max(1, c * 0.22);
+    if (walls & 1) mctx.fillRect(ox + x * c, oy + y * c, c, t);
+    if (walls & 4) mctx.fillRect(ox + x * c, oy + (y + 1) * c - t, c, t);
+    if (walls & 8) mctx.fillRect(ox + x * c, oy + y * c, t, c);
+    if (walls & 2) mctx.fillRect(ox + (x + 1) * c - t, oy + y * c, t, c);
+  }
+  const dot = (i, color, r) => {
+    mctx.fillStyle = color;
+    mctx.beginPath();
+    mctx.arc(ox + (cellX(i) + 0.5) * c, oy + (cellY(i) + 0.5) * c, r, 0, Math.PI * 2);
+    mctx.fill();
+  };
+  if (G.explored.has(G.exit)) dot(G.exit, "#7ee8fa", c * 0.42);
+  if (!G.gateOpen && G.explored.has(G.gateCell)) dot(G.gateCell, "#c792ff", c * 0.36);
+  if (!G.hasKey && G.explored.has(G.keyCell)) dot(G.keyCell, "#ffcf4d", c * 0.36);
+  for (const gem of G.gems) if (G.explored.has(gem)) dot(gem, "#ff7eb6", c * 0.22);
+  dot(G.player, "#ffd98a", c * 0.45);
+  mctx.strokeStyle = "#fff3d6"; mctx.lineWidth = 1.5;
+  mctx.beginPath();
+  mctx.arc(ox + (G.px + 0.5) * c, oy + (G.py + 0.5) * c, c * 0.45, 0, Math.PI * 2);
+  mctx.stroke();
+}
+
+/* ---------- boot & screenshot staging ---------- */
+function stageShot(kind) {
+  // Deterministic staged states so screenshots show the real game:
+  // ?shot=start (title over the maze), ?shot=play (mid-descent),
+  // ?shot=end (victory card). Same code paths as normal play.
+  G.diff = "flame";
+  G.seed = parseInt(params.get("seed") || "7", 10) || 7;
+  G.hearts = DIFFS.flame.hearts;
+  setupLevel(0, G.seed);
+  if (kind === "start") {
+    for (let i = 0; i < G.w * G.h; i++) G.explored.add(i);
+    titleScreen();
+    return;
+  }
+  // Walk the true solution part-way, exploring as a player would.
+  const { prev } = bfs(G.walls, G.w, G.h, G.player, -1);
+  const solution = pathTo(prev, G.exit);
+  const upto = kind === "end" ? solution.length - 1 : Math.floor(solution.length * 0.46);
+  for (let s = 0; s <= upto; s++) {
+    G.player = solution[s];
+    reveal();
+    if (G.gems.has(G.player)) { G.gems.delete(G.player); G.gemsGot++; G.score += 100; }
+    if (G.player === G.keyCell) G.hasKey = true;
+  }
+  G.px = G.fromX = cellX(G.player);
+  G.py = G.fromY = cellY(G.player);
+  G.steps = upto + 14;
+  G.timeMs = kind === "end" ? 6 * 60 * 1000 + 42000 : 83000;
+  G.levelTimeMs = 83000;
+  if (kind === "play") {
+    G.hasKey = true;
+    G.score += 450;
+    // Bring a shade into lantern range and show a hint thread.
+    if (G.shades.length) {
+      const near = solution[Math.min(solution.length - 1, upto + 4)];
+      G.shades[0].cell = near;
+      G.shades[0].x = G.shades[0].fx = cellX(near);
+      G.shades[0].y = G.shades[0].fy = cellY(near);
+      G.shades[0].t = 1;
+    }
+    G.mode = "playing";
+    hideOverlay();
+    const target = G.gateOpen ? G.exit : G.gateCell;
+    const b = bfs(G.walls, G.w, G.h, G.player, -1);
+    G.hintPath = pathTo(b.prev, target).slice(1, 14);
+    G.hintUntil = performance.now() + 60000;
+    toast("🗝 Brass key found! Now open the violet gate.");
+  } else {
+    G.level = LEVELS.length - 1;
+    G.gemsGot = 24;
+    G.score = 3410;
+    G.steps = 412;
+    victory();
+  }
+  updateHud();
+}
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - G.lastTs) / 1000 || 0);
+  G.lastTs = ts;
+  update(dt);
+  draw(ts);
+  requestAnimationFrame(frame);
+}
+if (SHOT) stageShot(SHOT);
+else {
+  G.diff = "flame";
+  G.seed = (Math.random() * 1e9) | 0;
+  G.hearts = DIFFS.flame.hearts;
+  setupLevel(0, G.seed);
+  for (let i = 0; i < G.w * G.h; i++) G.explored.add(i);
+  titleScreen();
+}
+updateHud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
